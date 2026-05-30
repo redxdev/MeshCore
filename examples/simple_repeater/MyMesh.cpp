@@ -454,16 +454,17 @@ bool MyMesh::isNextHopNeighbor(const mesh::Packet* packet) {
 #if MAX_NEIGHBOURS
   // TODO: check prefs to see if fuzzy pathing is enabled
   // TODO: only consider neighbors that have been heard in a configurable amount of time
-  // TODO: only consider neighbors with a minimum configurable SNR
+  // TODO: make min SNR configurable
+  const int8_t min_snr = 0; // *4.f = actual snr value
   for (int i = 0; i < MAX_NEIGHBOURS; ++i) {
     auto neighbor = &neighbours[i];
-    if (neighbor->heard_timestamp > 0 && neighbor->id.isHashMatch(packet->path, packet->getPathHashSize())) {
+    if (neighbor->heard_timestamp > 0 && neighbor->snr >= min_snr && neighbor->id.isHashMatch(packet->path, packet->getPathHashSize())) {
       return true;
     }
   }
 #endif
 
-  return false;
+return false;
 }
 
 const char *MyMesh::getLogDateTime() {
