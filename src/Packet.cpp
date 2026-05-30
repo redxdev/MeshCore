@@ -49,6 +49,39 @@ void Packet::calculatePacketHash(uint8_t* hash) const {
   sha.finalize(hash, MAX_HASH_SIZE);
 }
 
+uint8_t Packet::getFuzzyPrefixIndex() const {
+  // Only direct routes make sense for fuzzy use
+  if (!isRouteDirect()) {
+    return MAX_PATH_SIZE;
+  }
+
+  // Trace is a weird situation to handle, not supported (for now)
+  if (getPayloadType() == PAYLOAD_TYPE_TRACE) {
+    return MAX_PATH_SIZE;
+  }
+
+  if (!isValidPathLen(path_len)) {
+    return MAX_PATH_SIZE;
+  }
+
+  uint8_t hash_size = getPathHashSize();
+  uint8_t hash_count = getPathHashCount();
+  
+  uint8_t fuzzy_prefix[3]; // TODO: is there a constant somewhere for the max # of prefix bytes?
+  memset(fuzzy_prefix, FUZZY_PATH_PREFIX, 3);
+
+  // Reverse-iterate, as we want to know the *last* instance of the fuzzy prefix. There should only be a single instance,
+  // but just in case...
+  for (uint8_t i = hash_count - 1; i >= 0; --i) {
+    if (memcmp(fuzzy_prefix, &path[i * hash_size], hash_size) == 0)
+    {
+      return i;
+    }
+  }
+
+  return MAX_PATH_SIZE;
+}
+
 uint8_t Packet::writeTo(uint8_t dest[]) const {
   uint8_t i = 0;
   dest[i++] = header;

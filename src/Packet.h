@@ -64,6 +64,12 @@ public:
   bool isRouteFlood() const { return getRouteType() == ROUTE_TYPE_FLOOD || getRouteType() == ROUTE_TYPE_TRANSPORT_FLOOD; }
   bool isRouteDirect() const { return getRouteType() == ROUTE_TYPE_DIRECT || getRouteType() == ROUTE_TYPE_TRANSPORT_DIRECT; }
 
+  /**
+   * \returns  the index of the fuzzy prefix, or MAX_PATH_SIZE if there isn't one.
+   */
+  uint8_t getFuzzyPrefixIndex() const;
+  bool hasFuzzyPrefix() const { return getFuzzyPrefixIndex() >= 0; }
+
   bool hasTransportCodes() const { return getRouteType() == ROUTE_TYPE_TRANSPORT_FLOOD || getRouteType() == ROUTE_TYPE_TRANSPORT_DIRECT; }
 
   /**
