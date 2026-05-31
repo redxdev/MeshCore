@@ -14,6 +14,9 @@ void Mesh::loop() {
 bool Mesh::allowPacketForward(const mesh::Packet* packet) { 
   return false;  // by default, Transport NOT enabled
 }
+bool Mesh::allowEarlyForward(const mesh::Packet* packet) {
+  return false; // no early forwarding by default
+}
 uint32_t Mesh::getRetransmitDelay(const mesh::Packet* packet) { 
   uint32_t t = (_radio->getEstAirtimeFor(packet->getRawLength()) * 52 / 50) / 2;
 
@@ -83,22 +86,38 @@ DispatcherAction Mesh::onRecvPacket(Packet* pkt) {
       }
     }
 
-    if (self_id.isHashMatch(pkt->path, pkt->getPathHashSize()) && allowPacketForward(pkt)) {
-      if (pkt->getPayloadType() == PAYLOAD_TYPE_MULTIPART) {
-        return forwardMultipartDirect(pkt);
-      } else if (pkt->getPayloadType() == PAYLOAD_TYPE_ACK) {
-        if (!_tables->hasSeen(pkt)) {  // don't retransmit!
-          removeSelfFromPath(pkt);
-          routeDirectRecvAcks(pkt, 0);
+    if (allowPacketForward(pkt)) {
+      int self_index = self_id.isHashMatch(pkt->path, pkt->getPathHashSize()) ? 0 : -1;
+      if (self_index < 0 && allowEarlyForward(pkt)) {
+        // TODO: both of these have special handling below, need some extra care before allowing early repeats
+        if (pkt->getPayloadType() != PAYLOAD_TYPE_MULTIPART && pkt->getPayloadType() != PAYLOAD_TYPE_ACK) {
+          // it's possible that our hash appears multiple times in the path, but it's impossible to know which one of those instances (if any) are intended for us. As such, it's safest
+          // to assume that we are the earliest (leftmost) instance of our hash.
+          // TODO: actually, this won't work unless everyone has early_repeat enabled: let's say we're the second node B in a path of A,B,C,B,D, and we are the only one with early repeats enabled.
+          // We hear the packet very early, so we forward with the path C,B,D. Problem is, node C is out of our range (as we're not actually the first "B" node) so it doesn't hear that. And node D, while
+          // in-range, ignores us because it isn't the next node in the path and it doesn't have early repeats enabled. Even if we end up hearing node C's repeat of the packet, we aren't going to
+          // forward it again (with D being the next hop) as it's already in our seen table. So we've now broken the path despite hearing and forwarding the packet.
+          self_index = self_id.findHashInPath(pkt->path, pkt->getPathHashSize(), pkt->getPathHashCount());
         }
-        return ACTION_RELEASE;
       }
 
-      if (!_tables->hasSeen(pkt)) {
-        removeSelfFromPath(pkt);
+      if (self_index >= 0) {
+        if (pkt->getPayloadType() == PAYLOAD_TYPE_MULTIPART) {
+          return forwardMultipartDirect(pkt);
+        } else if (pkt->getPayloadType() == PAYLOAD_TYPE_ACK) {
+          if (!_tables->hasSeen(pkt)) {  // don't retransmit!
+            removeSelfFromPath(pkt);
+            routeDirectRecvAcks(pkt, 0);
+          }
+          return ACTION_RELEASE;
+        }
 
-        uint32_t d = getDirectRetransmitDelay(pkt);
-        return ACTION_RETRANSMIT_DELAYED(0, d);  // Routed traffic is HIGHEST priority 
+        if (!_tables->hasSeen(pkt)) {
+          leftTruncatePath(pkt, self_index);
+
+          uint32_t d = getDirectRetransmitDelay(pkt);
+          return ACTION_RETRANSMIT_DELAYED(0, d);  // Routed traffic is HIGHEST priority 
+        }
       }
     }
     return ACTION_RELEASE;   // this node is NOT the next hop (OR this packet has already been forwarded), so discard.
@@ -316,12 +335,15 @@ DispatcherAction Mesh::onRecvPacket(Packet* pkt) {
 }
 
 void Mesh::removeSelfFromPath(Packet* pkt) {
-  // remove our hash from 'path'
-  pkt->setPathHashCount(pkt->getPathHashCount() - 1);  // decrement the count
+  leftTruncatePath(pkt, 0);
+}
+
+void Mesh::leftTruncatePath(Packet* pkt, int index) {
+  pkt->setPathHashCount(pkt->getPathHashCount() - (index + 1));
 
   uint8_t sz = pkt->getPathHashSize();
-  for (int k = 0; k < pkt->getPathHashCount()*sz; k += sz) {  // shuffle path by 1 'entry'
-    memcpy(&pkt->path[k], &pkt->path[k + sz], sz);
+  for (int k = index; k < pkt->getPathHashCount()*sz; k += sz) { // shuffle path back by index entries, starting at index
+    memcpy(&pkt->path[k - index], &pkt->path[k+sz], sz);
   }
 }
 

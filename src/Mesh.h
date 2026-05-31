@@ -29,6 +29,7 @@ class Mesh : public Dispatcher {
   MeshTables* _tables;
 
   void removeSelfFromPath(Packet* packet);
+  void leftTruncatePath(Packet* packet, int index);
   void routeDirectRecvAcks(Packet* packet, uint32_t delay_millis);
   //void routeRecvAcks(Packet* packet, uint32_t delay_millis);
   DispatcherAction forwardMultipartDirect(Packet* pkt);
@@ -54,6 +55,11 @@ protected:
    *     Is sub-classes responsibility to make sure given packet is only transmitted ONCE (by this node)
    */
   virtual bool allowPacketForward(const Packet* packet);
+
+  /**
+   * \brief  Check whether we are allowed to forward this direct packet early (i.e. the next hash in the path is not us, but we'd be forwarding this later anyway).
+   */
+  virtual bool allowEarlyForward(const Packet* packet);
 
   /**
    * \returns  number of milliseconds delay to apply to retransmitting the given packet.

@@ -450,6 +450,10 @@ bool MyMesh::allowPacketForward(const mesh::Packet *packet) {
   return true;
 }
 
+bool MyMesh::allowEarlyForward(const mesh::Packet* packet) {
+  return _prefs.early_repeat != 0;
+}
+
 const char *MyMesh::getLogDateTime() {
   static char tmp[32];
   uint32_t now = getRTCClock()->getCurrentTime();

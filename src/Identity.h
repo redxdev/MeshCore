@@ -30,6 +30,7 @@ public:
   bool isHashMatch(const uint8_t* hash, uint8_t len) const {
     return memcmp(hash, pub_key, len) == 0;
   }
+  int findHashInPath(const uint8_t* path, uint8_t hash_size, uint8_t path_len) const;
 
   /**
    * \brief  Performs Ed25519 signature verification.

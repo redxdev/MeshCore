@@ -14,6 +14,17 @@ Identity::Identity(const char* pub_hex) {
   Utils::fromHex(pub_key, PUB_KEY_SIZE, pub_hex);
 }
 
+int Identity::findHashInPath(const uint8_t* path, uint8_t hash_size, uint8_t path_len) const {
+  for (int i = 0; i < path_len; ++i) {
+    if (memcmp(&path[i * hash_size], pub_key, hash_size))
+    {
+      return i;
+    }
+  }
+
+  return -1;
+}
+
 bool Identity::verify(const uint8_t* sig, const uint8_t* message, int msg_len) const {
 #if 0
   // NOTE:  memory corruption bug was found in this function!!
